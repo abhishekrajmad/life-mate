@@ -1,0 +1,17 @@
+.git
+.github
+.vscode
+**/.env
+**/.env.*
+!.env.example
+**/node_modules
+**/target
+**/.venv
+**/__pycache__
+**/*.py[cod]
+**/dist
+**/build
+docs
+README.md
+REMAINING_FIXES.md
+run-command.md

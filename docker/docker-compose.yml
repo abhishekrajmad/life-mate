@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # =========================================================================
   # PostgreSQL 15 - Primary Relational Database for expense-service
@@ -55,8 +53,8 @@ services:
     container_name: lifemate-rabbitmq
     restart: unless-stopped
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-guest}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-guest}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-lifemate}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-lifemate-local}
     ports:
       - "${RABBITMQ_PORT:-5672}:5672" # AMQP protocol port
       - "${RABBITMQ_MGMT_PORT:-15672}:15672" # RabbitMQ Management Web Console
@@ -68,6 +66,125 @@ services:
       timeout: 10s
       retries: 5
       start_period: 20s
+    networks:
+      - lifemate-network
+
+  ai-agent-service:
+    build:
+      context: ..
+      dockerfile: backend/ai-agent-service/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: ../backend/ai-agent-service/.env
+        required: false
+    environment:
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+    expose:
+      - "8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2)
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    networks:
+      - lifemate-network
+
+  expense-service:
+    build:
+      context: ..
+      dockerfile: backend/expense-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8081
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-lifemate_db}
+      DB_USERNAME: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-lifemate}
+      RABBITMQ_PASS: ${RABBITMQ_PASS:-lifemate-local}
+      AI_AGENT_URL: http://ai-agent-service:8000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      ai-agent-service:
+        condition: service_healthy
+    expose:
+      - "8081"
+    networks:
+      - lifemate-network
+
+  notification-service:
+    build:
+      context: ..
+      dockerfile: backend/notification-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8082
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-lifemate}
+      RABBITMQ_PASS: ${RABBITMQ_PASS:-lifemate-local}
+      EXPENSE_SERVICE_URL: http://expense-service:8081
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      expense-service:
+        condition: service_started
+    expose:
+      - "8082"
+    networks:
+      - lifemate-network
+
+  api-gateway:
+    build:
+      context: ..
+      dockerfile: backend/api-gateway/Dockerfile
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8080
+      SERVER_ADDRESS: 0.0.0.0
+      GATEWAY_AUTH_ENABLED: "true"
+      GATEWAY_FIREBASE_PROJECT_ID: ${GATEWAY_FIREBASE_PROJECT_ID:-}
+      GATEWAY_WEBHOOK_TOKEN: ${GATEWAY_WEBHOOK_TOKEN:-}
+      GATEWAY_LOCAL_USER_ID: ${GATEWAY_LOCAL_USER_ID:-usr_abhishek}
+      GATEWAY_WEBHOOK_USER_ID: ${GATEWAY_WEBHOOK_USER_ID:-usr_abhishek}
+      GATEWAY_ALLOWED_ORIGINS: ${GATEWAY_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      EXPENSE_SERVICE_URL: http://expense-service:8081
+      AI_AGENT_URL: http://ai-agent-service:8000
+    depends_on:
+      redis:
+        condition: service_healthy
+      expense-service:
+        condition: service_started
+      ai-agent-service:
+        condition: service_healthy
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    networks:
+      - lifemate-network
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_BASE_URL: /api/v1
+    restart: unless-stopped
+    depends_on:
+      api-gateway:
+        condition: service_started
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
     networks:
       - lifemate-network
 
