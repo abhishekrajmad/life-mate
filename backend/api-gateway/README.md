@@ -19,6 +19,14 @@ Start Redis with `docker compose -f docker/docker-compose.yml up -d redis`, then
 
 The internal `/api/v1/budget-alerts` receipt endpoint is deliberately not routed through the gateway. The notification service calls the expense service directly.
 
+## API documentation
+
+With the gateway and expense service running, open Swagger UI at `http://127.0.0.1:8080/swagger-ui.html`. The gateway serves the expense-service OpenAPI document at `http://127.0.0.1:8080/v3/api-docs/expense-service`; Swagger UI uses this same-origin gateway URL for Try it out requests.
+
+For normal API operations, use **Authorize** and enter a Firebase Authentication ID token when gateway authentication is enabled. The gateway validates it and establishes the user identity; `X-Authenticated-User` is intentionally not a public request header. For the SMS webhook, choose the separate `X-Webhook-Token` scheme instead. The internal budget-alert receipt endpoint is excluded from the public specification.
+
+The AI agent is a FastAPI service and provides its own interactive documentation at `http://127.0.0.1:8000/docs` when run locally.
+
 ## Configuration
 
 | Variable | Default | Purpose |

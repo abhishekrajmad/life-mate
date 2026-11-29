@@ -10,6 +10,8 @@ import com.lifemate.expense.repository.AccountRepository;
 import com.lifemate.expense.repository.CategoryRepository;
 import com.lifemate.expense.repository.TransactionRepository;
 import com.lifemate.expense.repository.UserProfileRepository;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,6 +27,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/dashboard")
 @RequiredArgsConstructor
+@Tag(name = "Dashboard", description = "Read account totals, spending, budgets, and recent transactions.")
 public class DashboardController {
 
     private final AccountRepository accountRepository;
@@ -33,6 +36,7 @@ public class DashboardController {
     private final UserProfileRepository userProfileRepository;
 
     @GetMapping("/summary")
+    @Operation(summary = "Get the authenticated user's dashboard summary")
     public DashboardSummaryDTO getDashboardSummary(
             @RequestHeader(RequestHeaders.AUTHENTICATED_USER) String userId) {
         BigDecimal totalBalance = accountRepository.findAllByUserIdOrderByAccountNameAsc(userId).stream()

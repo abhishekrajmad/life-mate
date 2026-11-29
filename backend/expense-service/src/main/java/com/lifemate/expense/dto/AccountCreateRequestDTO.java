@@ -1,5 +1,6 @@
 package com.lifemate.expense.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -22,6 +23,7 @@ import java.math.BigDecimal;
 public class AccountCreateRequestDTO {
 
     @Null(message = "User ID is supplied by the authenticated identity")
+    @Schema(hidden = true)
     private String userId;
 
     @NotBlank(message = "Account name is required")

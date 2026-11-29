@@ -43,7 +43,19 @@ spring:
           uri: ${EXPENSE_SERVICE_URL:http://localhost:8081}
           predicates:
             - Path=/api/v1/expenses,/api/v1/expenses/**,/api/v1/accounts,/api/v1/accounts/**,/api/v1/dashboard/**,/api/v1/categories/**,/api/v1/onboarding/**
+        - id: expense-service-openapi
+          uri: ${EXPENSE_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/v3/api-docs/expense-service
+          filters:
+            - SetPath=/v3/api-docs
         - id: ai-agent-service
           uri: ${AI_AGENT_URL:http://localhost:8000}
           predicates:
             - Path=/api/v1/ai/**
+springdoc:
+  swagger-ui:
+    urls:
+      - name: Life Mate API
+        url: /v3/api-docs/expense-service
+    urls-primary-name: Life Mate API

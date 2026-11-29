@@ -1,5 +1,6 @@
 package com.lifemate.expense.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Null;
 import jakarta.validation.constraints.Pattern;
@@ -20,6 +21,7 @@ import java.math.BigDecimal;
 public class AccountUpdateRequestDTO {
 
     @Null(message = "User ID cannot be changed through account update")
+    @Schema(hidden = true)
     private String userId;
 
     @NotBlank(message = "Account name is required")
@@ -31,5 +33,6 @@ public class AccountUpdateRequestDTO {
     private String currency;
 
     @Null(message = "Balance cannot be changed directly; use ledger transactions")
+    @Schema(hidden = true)
     private BigDecimal balance;
 }

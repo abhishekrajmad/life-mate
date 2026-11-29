@@ -1,10 +1,13 @@
 package com.lifemate.expense.controller;
 
+import com.lifemate.expense.config.RequestHeaders;
 import com.lifemate.expense.dto.AccountCreateRequestDTO;
 import com.lifemate.expense.dto.AccountResponseDTO;
 import com.lifemate.expense.dto.AccountUpdateRequestDTO;
 import com.lifemate.expense.service.AccountService;
-import com.lifemate.expense.config.RequestHeaders;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -24,11 +27,14 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/accounts")
 @RequiredArgsConstructor
+@Tag(name = "Accounts", description = "Manage accounts and their ledger-controlled balances.")
 public class AccountController {
 
     private final AccountService accountService;
 
     @PostMapping
+    @Operation(summary = "Create an account")
+    @ApiResponse(responseCode = "201", description = "Account created")
     public ResponseEntity<AccountResponseDTO> create(
             @RequestHeader(RequestHeaders.AUTHENTICATED_USER) String userId,
             @Valid @RequestBody AccountCreateRequestDTO request) {
@@ -36,12 +42,14 @@ public class AccountController {
     }
 
     @GetMapping
+    @Operation(summary = "List the authenticated user's accounts")
     public List<AccountResponseDTO> findAll(
             @RequestHeader(RequestHeaders.AUTHENTICATED_USER) String userId) {
         return accountService.findAll(userId);
     }
 
     @GetMapping("/{id}")
+    @Operation(summary = "Get an account by ID")
     public AccountResponseDTO findById(
             @RequestHeader(RequestHeaders.AUTHENTICATED_USER) String userId,
             @PathVariable Long id) {
@@ -49,6 +57,7 @@ public class AccountController {
     }
 
     @PutMapping("/{id}")
+    @Operation(summary = "Update an account's name or currency")
     public AccountResponseDTO update(
             @PathVariable Long id,
             @RequestHeader(RequestHeaders.AUTHENTICATED_USER) String userId,
@@ -57,6 +66,8 @@ public class AccountController {
     }
 
     @DeleteMapping("/{id}")
+    @Operation(summary = "Delete an account without transaction history")
+    @ApiResponse(responseCode = "204", description = "Account deleted")
     public ResponseEntity<Void> delete(
             @RequestHeader(RequestHeaders.AUTHENTICATED_USER) String userId,
             @PathVariable Long id) {
