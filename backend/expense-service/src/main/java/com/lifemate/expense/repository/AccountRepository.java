@@ -16,6 +16,8 @@ import java.util.Optional;
 public interface AccountRepository extends JpaRepository<Account, Long> {
     List<Account> findAllByUserIdOrderByAccountNameAsc(String userId);
 
+    Optional<Account> findFirstByUserIdOrderByIdAsc(String userId);
+
     Optional<Account> findByIdAndUserId(Long id, String userId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

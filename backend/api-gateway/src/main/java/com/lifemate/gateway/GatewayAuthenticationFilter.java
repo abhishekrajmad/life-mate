@@ -6,6 +6,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
@@ -21,14 +24,18 @@ public class GatewayAuthenticationFilter implements WebFilter {
 
     static final String WEBHOOK_PATH = "/api/v1/expenses/webhook/sms";
     static final String WEBHOOK_TOKEN_HEADER = "X-Webhook-Token";
+    private static final int MAX_USER_ID_LENGTH = 128;
 
     private static final byte[] UNAUTHORIZED_BODY =
             "{\"error\":\"Unauthorized\"}".getBytes(StandardCharsets.UTF_8);
 
     private final GatewaySecurityProperties security;
+    private final ReactiveJwtDecoder jwtDecoder;
 
-    public GatewayAuthenticationFilter(GatewaySecurityProperties security) {
+    public GatewayAuthenticationFilter(
+            GatewaySecurityProperties security, ReactiveJwtDecoder jwtDecoder) {
         this.security = security;
+        this.jwtDecoder = jwtDecoder;
     }
 
     @Override
@@ -38,31 +45,64 @@ public class GatewayAuthenticationFilter implements WebFilter {
             return chain.filter(exchange);
         }
 
-        boolean webhookRequest = WEBHOOK_PATH.equals(path);
-        String suppliedToken = webhookRequest
-                ? exchange.getRequest().getHeaders().getFirst(WEBHOOK_TOKEN_HEADER)
-                : bearerToken(exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION));
-        String expectedToken = webhookRequest ? security.getWebhookToken() : security.getApiToken();
-
-        if (security.isEnabled() && !tokensMatch(suppliedToken, expectedToken)) {
-            exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
-            exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
-            return exchange.getResponse().writeWith(Mono.just(
-                    exchange.getResponse().bufferFactory().wrap(UNAUTHORIZED_BODY)));
+        if (WEBHOOK_PATH.equals(path)) {
+            return filterWebhook(exchange, chain);
         }
 
-        String authenticatedUser = webhookRequest
-                ? security.getWebhookUserId() : security.getApiUserId();
+        String authorization = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+        String token = bearerToken(authorization);
+        if (token == null) {
+            if (security.isEnabled() || authorization != null) {
+                return unauthorized(exchange);
+            }
+            return forwardAsUser(exchange, chain, security.getLocalUserId());
+        }
+
+        return jwtDecoder.decode(token)
+                .flatMap(jwt -> {
+                    String userId = verifiedUserId(jwt);
+                    return userId == null
+                            ? unauthorized(exchange)
+                            : forwardAsUser(exchange, chain, userId);
+                })
+                .onErrorResume(JwtException.class, ignored -> unauthorized(exchange));
+    }
+
+    private Mono<Void> filterWebhook(ServerWebExchange exchange, WebFilterChain chain) {
+        String suppliedToken = exchange.getRequest().getHeaders().getFirst(WEBHOOK_TOKEN_HEADER);
+        if (security.isEnabled() && !tokensMatch(suppliedToken, security.getWebhookToken())) {
+            return unauthorized(exchange);
+        }
+        return forwardAsUser(exchange, chain, security.getWebhookUserId());
+    }
+
+    private Mono<Void> forwardAsUser(ServerWebExchange exchange, WebFilterChain chain, String userId) {
 
         ServerWebExchange sanitizedExchange = exchange.mutate()
                 .request(request -> request.headers(headers -> {
                     headers.remove(HttpHeaders.AUTHORIZATION);
                     headers.remove(WEBHOOK_TOKEN_HEADER);
                     headers.remove(GatewayHeaders.AUTHENTICATED_USER);
-                    headers.set(GatewayHeaders.AUTHENTICATED_USER, authenticatedUser);
+                    headers.set(GatewayHeaders.AUTHENTICATED_USER, userId);
                 }))
                 .build();
         return chain.filter(sanitizedExchange);
+    }
+
+    private Mono<Void> unauthorized(ServerWebExchange exchange) {
+        exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        return exchange.getResponse().writeWith(Mono.just(
+                exchange.getResponse().bufferFactory().wrap(UNAUTHORIZED_BODY)));
+    }
+
+    private String verifiedUserId(Jwt jwt) {
+        String subject = jwt.getSubject();
+        if (subject == null || subject.isBlank() || subject.length() > MAX_USER_ID_LENGTH
+                || !Boolean.TRUE.equals(jwt.getClaim("email_verified"))) {
+            return null;
+        }
+        return subject;
     }
 
     private String bearerToken(String authorization) {

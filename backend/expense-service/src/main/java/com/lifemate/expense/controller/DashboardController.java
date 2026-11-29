@@ -9,6 +9,7 @@ import com.lifemate.expense.entity.Category;
 import com.lifemate.expense.repository.AccountRepository;
 import com.lifemate.expense.repository.CategoryRepository;
 import com.lifemate.expense.repository.TransactionRepository;
+import com.lifemate.expense.repository.UserProfileRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,6 +30,7 @@ public class DashboardController {
     private final AccountRepository accountRepository;
     private final CategoryRepository categoryRepository;
     private final TransactionRepository transactionRepository;
+    private final UserProfileRepository userProfileRepository;
 
     @GetMapping("/summary")
     public DashboardSummaryDTO getDashboardSummary(
@@ -38,7 +40,7 @@ public class DashboardController {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         LocalDateTime startOfMonth = YearMonth.now().atDay(1).atStartOfDay();
-        List<Category> categories = categoryRepository.findAllByUserIdOrderByNameAsc(userId);
+        List<Category> categories = categoryRepository.findAllByUserIdAndActiveTrueOrderByNameAsc(userId);
 
         List<CategoryBudgetStatus> categoryStatuses = categories.stream().map(cat -> {
             BigDecimal spent = transactionRepository.sumMonthlyExpensesByCategory(
@@ -62,13 +64,14 @@ public class DashboardController {
                     .build();
         }).toList();
 
-        BigDecimal totalSpent = categoryStatuses.stream()
-                .map(CategoryBudgetStatus::getSpent)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalSpent = transactionRepository.sumMonthlyExpensesByUser(userId, startOfMonth);
 
-        BigDecimal totalBudget = categoryStatuses.stream()
-                .map(CategoryBudgetStatus::getMonthlyLimit)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal monthlyIncome = userProfileRepository.findById(userId)
+                .map(profile -> profile.getMonthlyIncome())
+                .orElse(null);
+        BigDecimal availableBalance = monthlyIncome == null
+                ? null
+                : monthlyIncome.subtract(totalSpent);
 
         List<ExpenseResponseDTO> recent = transactionRepository
                 .findAllByAccount_UserIdOrderByCreatedAtDesc(userId)
@@ -90,8 +93,9 @@ public class DashboardController {
 
         return DashboardSummaryDTO.builder()
                 .totalBalance(totalBalance)
+                .monthlyIncome(monthlyIncome)
+                .availableBalance(availableBalance)
                 .totalMonthlySpent(totalSpent)
-                .totalMonthlyBudget(totalBudget)
                 .categoryBudgets(categoryStatuses)
                 .recentTransactions(recent)
                 .build();

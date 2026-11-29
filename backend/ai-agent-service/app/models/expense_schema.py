@@ -1,7 +1,7 @@
 from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-CategoryType = Literal[
+DEFAULT_CATEGORIES = [
     "Food & Dining",
     "Groceries",
     "Transport",
@@ -27,6 +27,22 @@ class ExpenseParseRequest(BaseModel):
         max_length=10,
         description="Default currency code if not explicitly stated in text",
     )
+    categories: list[str] = Field(
+        default_factory=lambda: DEFAULT_CATEGORIES.copy(),
+        min_length=1,
+        max_length=100,
+        description="The user's active categories available for classification",
+    )
+
+    @field_validator("categories")
+    @classmethod
+    def validate_categories(cls, categories: list[str]) -> list[str]:
+        normalized = [category.strip() for category in categories]
+        if any(not category or len(category) > 50 for category in normalized):
+            raise ValueError("Categories must contain between 1 and 50 characters")
+        if len({category.casefold() for category in normalized}) != len(normalized):
+            raise ValueError("Categories must be unique")
+        return normalized
 
 
 class ExpenseParseResponse(BaseModel):
@@ -36,7 +52,11 @@ class ExpenseParseResponse(BaseModel):
     )
     amount: float | None = Field(default=None, description="Extracted numeric transaction amount")
     currency: str | None = Field(default=None, description="3-letter currency code such as INR or USD")
-    category: CategoryType | None = Field(default=None, description="Mapped transaction category")
+    category: str | None = Field(
+        default=None,
+        max_length=50,
+        description="Mapped category chosen from the request's active categories",
+    )
     merchant: str | None = Field(default=None, description="Merchant, vendor, or short description")
     confidence_score: float = Field(
         ..., description="Model confidence score between 0.0 and 1.0"
@@ -47,7 +67,7 @@ class ExpenseParseResponse(BaseModel):
         if self.transaction_type != "NON_TRANSACTION":
             if self.amount is None or self.amount <= 0:
                 raise ValueError("Amount must be greater than 0 for a transaction")
-            if self.category is None:
+            if self.category is None or not self.category.strip():
                 raise ValueError("Category is required for a transaction")
         return self
 

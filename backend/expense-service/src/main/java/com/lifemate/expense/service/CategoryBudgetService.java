@@ -26,12 +26,16 @@ public class CategoryBudgetService {
     @Transactional
     public CategoryBudgetResponseDTO create(String userId, CategoryBudgetRequestDTO request) {
         String owner = normalizeUserId(userId);
+        if (categoryRepository.countByUserId(owner) >= 100) {
+            throw new ResourceConflictException("A user can have at most 100 categories");
+        }
         String name = normalizeName(request.getName());
         ensureNameAvailable(owner, name, null);
         Category category = Category.builder()
                 .userId(owner)
                 .name(name)
                 .monthlyBudgetLimit(request.getMonthlyBudgetLimit())
+                .active(true)
                 .build();
         return toResponse(categoryRepository.save(category));
     }
@@ -76,8 +80,11 @@ public class CategoryBudgetService {
         BigDecimal spent = transactionRepository.sumExpensesThroughTransaction(
                 categoryId, owner, month.atDay(1).atStartOfDay(),
                 month.plusMonths(1).atDay(1).atStartOfDay(), throughTransactionId);
+        BigDecimal limit = category.isActive() && category.getMonthlyBudgetLimit() != null
+                ? category.getMonthlyBudgetLimit()
+                : BigDecimal.ZERO;
         return new CategoryBudgetStatusDTO(categoryId, category.getName(),
-                category.getMonthlyBudgetLimit() == null ? BigDecimal.ZERO : category.getMonthlyBudgetLimit(), spent);
+                limit, spent);
     }
 
     private Category requireCategory(String userId, Long id) {
@@ -97,8 +104,8 @@ public class CategoryBudgetService {
     }
 
     private String normalizeUserId(String userId) {
-        if (userId == null || userId.isBlank() || userId.length() > 50) {
-            throw new IllegalArgumentException("Authenticated user ID must contain between 1 and 50 characters");
+        if (userId == null || userId.isBlank() || userId.length() > 128) {
+            throw new IllegalArgumentException("Authenticated user ID must contain between 1 and 128 characters");
         }
         return userId.trim();
     }
@@ -109,6 +116,7 @@ public class CategoryBudgetService {
                 .name(category.getName())
                 .monthlyBudgetLimit(category.getMonthlyBudgetLimit() == null
                         ? BigDecimal.ZERO : category.getMonthlyBudgetLimit())
+                .active(category.isActive())
                 .build();
     }
 }

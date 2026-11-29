@@ -5,9 +5,9 @@ server:
 gateway:
   security:
     enabled: ${GATEWAY_AUTH_ENABLED:false}
-    api-token: ${GATEWAY_API_TOKEN:}
+    firebase-project-id: ${GATEWAY_FIREBASE_PROJECT_ID:}
     webhook-token: ${GATEWAY_WEBHOOK_TOKEN:}
-    api-user-id: ${GATEWAY_API_USER_ID:usr_abhishek}
+    local-user-id: ${GATEWAY_LOCAL_USER_ID:usr_abhishek}
     webhook-user-id: ${GATEWAY_WEBHOOK_USER_ID:usr_abhishek}
 
 spring:
@@ -42,7 +42,7 @@ spring:
         - id: expense-service
           uri: ${EXPENSE_SERVICE_URL:http://localhost:8081}
           predicates:
-            - Path=/api/v1/expenses,/api/v1/expenses/**,/api/v1/accounts,/api/v1/accounts/**,/api/v1/dashboard/**,/api/v1/categories/**
+            - Path=/api/v1/expenses,/api/v1/expenses/**,/api/v1/accounts,/api/v1/accounts/**,/api/v1/dashboard/**,/api/v1/categories/**,/api/v1/onboarding/**
         - id: ai-agent-service
           uri: ${AI_AGENT_URL:http://localhost:8000}
           predicates:

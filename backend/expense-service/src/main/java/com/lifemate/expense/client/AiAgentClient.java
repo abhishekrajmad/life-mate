@@ -1,6 +1,7 @@
 package com.lifemate.expense.client;
 
 import com.lifemate.expense.dto.AiParseResponseDTO;
+import com.lifemate.expense.dto.AiParseRequestDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -8,7 +9,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
-import java.util.Map;
+import java.util.List;
 
 @Slf4j
 @Component
@@ -27,12 +28,14 @@ public class AiAgentClient {
                 .build();
     }
 
-    public AiParseResponseDTO parseExpense(String rawText, String currency) {
+    public AiParseResponseDTO parseExpense(String rawText, String currency, List<String> categories) {
         log.info("Calling ai-agent-service to parse transaction");
 
-        Map<String, String> requestBody = Map.of(
-                "raw_text", rawText,
-                "currency", currency != null ? currency : "INR");
+        AiParseRequestDTO requestBody = AiParseRequestDTO.builder()
+                .rawText(rawText)
+                .currency(currency != null ? currency : "INR")
+                .categories(categories)
+                .build();
 
         AiParseResponseDTO response = restClient.post()
                 .uri("/api/v1/ai/parse-expense")

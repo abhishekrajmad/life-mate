@@ -41,6 +41,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -164,12 +166,12 @@ class AccountBalanceConcurrencyIntegrationTest {
         assertEquals(new BigDecimal("942.50"), reloaded.getBalance());
         assertEquals(2,
                 transactionRepository.findAllByAccount_UserIdOrderByCreatedAtDesc(userId).size());
-        verify(aiAgentClient, never()).parseExpense(anyString(), anyString());
+        verify(aiAgentClient, never()).parseExpense(anyString(), anyString(), anyList());
     }
 
     @Test
     void smsCreditIncreasesBalanceAndNonTransactionDoesNotChangeLedger() {
-        when(aiAgentClient.parseExpense("Salary 50 credited", "INR"))
+        when(aiAgentClient.parseExpense(eq("Salary 50 credited"), eq("INR"), anyList()))
                 .thenReturn(AiParseResponseDTO.builder()
                         .transactionType("INCOME")
                         .amount(new BigDecimal("50.00"))
@@ -187,7 +189,7 @@ class AccountBalanceConcurrencyIntegrationTest {
         assertEquals(new BigDecimal("1050.00"),
                 accountRepository.findByIdAndUserId(account.getId(), userId).orElseThrow().getBalance());
 
-        when(aiAgentClient.parseExpense("Your OTP is 123456", "INR"))
+        when(aiAgentClient.parseExpense(eq("Your OTP is 123456"), eq("INR"), anyList()))
                 .thenReturn(AiParseResponseDTO.builder().transactionType("NON_TRANSACTION").build());
         assertThrows(NonTransactionMessageException.class,
                 () -> expenseService.processSmsWebhook(userId, SmsWebhookRequestDTO.builder()

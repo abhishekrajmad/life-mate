@@ -145,6 +145,26 @@ class CategoryBudgetServiceTest {
     }
 
     @Test
+    void inactiveCategoryDoesNotProduceABudgetAlertLimit() {
+        Category category = category(1L, "Food & Dining", "8000.00");
+        category.setActive(false);
+        when(categoryRepository.findByIdAndUserId(1L, USER_ID)).thenReturn(Optional.of(category));
+        when(transactionRepository.sumExpensesThroughTransaction(
+                org.mockito.ArgumentMatchers.eq(1L),
+                org.mockito.ArgumentMatchers.eq(USER_ID),
+                any(),
+                any(),
+                org.mockito.ArgumentMatchers.eq(25L)))
+                .thenReturn(new BigDecimal("8100.00"));
+
+        CategoryBudgetStatusDTO status = categoryBudgetService.getMonthlyStatus(
+                USER_ID, 1L, YearMonth.of(2026, 11), 25L);
+
+        assertEquals(BigDecimal.ZERO, status.getMonthlyLimit());
+        assertEquals(new BigDecimal("8100.00"), status.getSpent());
+    }
+
+    @Test
     void rejectsDeleteWhenTransactionsReferenceCategory() {
         Category category = category(1L, "Food & Dining", "8000.00");
         when(categoryRepository.findByIdAndUserId(1L, USER_ID)).thenReturn(Optional.of(category));

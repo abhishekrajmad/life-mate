@@ -11,7 +11,7 @@ import lombok.*;
 @Builder
 public class NaturalLanguageExpenseRequestDTO {
 
-    private Long accountId; // Defaults to 1 if omitted
+    private Long accountId; // Defaults to the user's first account if omitted
 
     @NotBlank(message = "Raw text is required")
     private String rawText;

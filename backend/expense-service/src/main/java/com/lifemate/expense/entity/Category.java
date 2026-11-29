@@ -18,7 +18,7 @@ public class Category {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "user_id", nullable = false, length = 50)
+    @Column(name = "user_id", nullable = false, length = 128)
     private String userId;
 
     @Column(nullable = false, length = 50)
@@ -26,4 +26,8 @@ public class Category {
 
     @Column(name = "monthly_budget_limit", precision = 12, scale = 2)
     private BigDecimal monthlyBudgetLimit;
+
+    @Builder.Default
+    @Column(name = "is_active", nullable = false)
+    private boolean active = true;
 }

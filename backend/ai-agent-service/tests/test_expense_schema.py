@@ -2,7 +2,7 @@ import unittest
 
 from pydantic import ValidationError
 
-from app.models.expense_schema import ExpenseParseResponse
+from app.models.expense_schema import ExpenseParseRequest, ExpenseParseResponse
 
 
 class ExpenseParseResponseTest(unittest.TestCase):
@@ -48,13 +48,29 @@ class ExpenseParseResponseTest(unittest.TestCase):
                 confidence_score=0.95,
             )
 
-    def test_completed_transaction_rejects_unsupported_category(self):
+    def test_completed_transaction_accepts_a_user_defined_category(self):
+        response = ExpenseParseResponse(
+            transaction_type="EXPENSE",
+            amount=450,
+            currency="INR",
+            category="Weekend Hiking",
+            merchant="Airline",
+            confidence_score=0.95,
+        )
+
+        self.assertEqual("Weekend Hiking", response.category)
+
+    def test_request_validates_active_categories(self):
+        request = ExpenseParseRequest(
+            raw_text="Paid 450 for a flight",
+            categories=["Weekend Hiking"],
+        )
+
+        self.assertEqual(["Weekend Hiking"], request.categories)
         with self.assertRaises(ValidationError):
-            ExpenseParseResponse(
-                transaction_type="EXPENSE",
-                amount=450,
-                currency="INR",
-                category="Travel",
-                merchant="Airline",
-                confidence_score=0.95,
+            ExpenseParseRequest(raw_text="Paid 450 for a flight", categories=[])
+        with self.assertRaises(ValidationError):
+            ExpenseParseRequest(
+                raw_text="Paid 450 for a flight",
+                categories=["Travel", " travel "],
             )

@@ -12,8 +12,9 @@ import java.util.List;
 @Builder
 public class DashboardSummaryDTO {
     private BigDecimal totalBalance;
+    private BigDecimal monthlyIncome;
+    private BigDecimal availableBalance;
     private BigDecimal totalMonthlySpent;
-    private BigDecimal totalMonthlyBudget;
     private List<CategoryBudgetStatus> categoryBudgets;
     private List<ExpenseResponseDTO> recentTransactions;
 

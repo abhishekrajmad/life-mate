@@ -13,5 +13,9 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
 
     List<Category> findAllByUserIdOrderByNameAsc(String userId);
 
+    List<Category> findAllByUserIdAndActiveTrueOrderByNameAsc(String userId);
+
+    long countByUserId(String userId);
+
     Optional<Category> findByIdAndUserId(Long id, String userId);
 }

@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -36,16 +35,6 @@ public class ExpenseService {
     private static final String EXPENSE = "EXPENSE";
     private static final String INCOME = "INCOME";
     private static final String LEDGER_CURRENCY = "INR";
-    private static final Set<String> SUPPORTED_CATEGORIES = Set.of(
-            "Food & Dining",
-            "Groceries",
-            "Transport",
-            "Utilities & Bills",
-            "Shopping",
-            "Entertainment",
-            "Health & Fitness",
-            "Other");
-
     private final TransactionRepository transactionRepository;
     private final AccountRepository accountRepository;
     private final CategoryRepository categoryRepository;
@@ -57,11 +46,10 @@ public class ExpenseService {
         log.info("Creating ledger transaction");
 
         String owner = normalizeUserId(userId);
-        normalizeSupportedCategoryName(request.getCategoryName());
+        Category category = resolveActiveCategory(owner, request.getCategoryName());
         validateLedgerAmount(request.getAmount());
         Account account = requireAccountForUpdate(owner, request.getAccountId());
         validateAccountCurrency(account);
-        Category category = resolveCategory(owner, request.getCategoryName());
         String txType = normalizeTransactionType(request.getTransactionType());
 
         applyBalanceEffect(account, txType, request.getAmount());
@@ -96,15 +84,18 @@ public class ExpenseService {
 
     @Transactional
     public ExpenseResponseDTO createFromNaturalLanguage(String userId, NaturalLanguageExpenseRequestDTO request) {
-        Long targetAccountId = request.getAccountId() != null ? request.getAccountId() : 1L;
+        String owner = normalizeUserId(userId);
+        List<Category> activeCategories = requireActiveCategories(owner);
         AiParseResponseDTO parsed = parseExpenseOrFallback(
-                request.getRawText(), request.getCurrency(), request.getManualFallback());
+                request.getRawText(), request.getCurrency(), request.getManualFallback(), activeCategories);
         if ("NON_TRANSACTION".equals(parsed.getTransactionType())) {
             throw new NonTransactionMessageException();
         }
+        parsed.setCategory(canonicalActiveCategoryName(parsed.getCategory(), activeCategories));
+        validateLedgerAmount(parsed.getAmount());
 
         ExpenseRequestDTO expenseRequest = ExpenseRequestDTO.builder()
-                .accountId(targetAccountId)
+                .accountId(resolveAccountId(owner, request.getAccountId()))
                 .categoryName(parsed.getCategory())
                 .amount(parsed.getAmount())
                 .transactionType("EXPENSE")
@@ -112,22 +103,24 @@ public class ExpenseService {
                 .rawInput(request.getRawText())
                 .build();
 
-        return createExpense(userId, expenseRequest);
+        return createExpense(owner, expenseRequest);
     }
 
     @Transactional
     public ExpenseResponseDTO processSmsWebhook(String userId, SmsWebhookRequestDTO smsRequest) {
         log.info("Received SMS webhook");
-        Long targetAccountId = smsRequest.getAccountId() != null ? smsRequest.getAccountId() : 1L;
-
+        String owner = normalizeUserId(userId);
+        List<Category> activeCategories = requireActiveCategories(owner);
         AiParseResponseDTO parsed = parseExpenseOrFallback(
-                smsRequest.getBody(), "INR", smsRequest.getManualFallback());
+                smsRequest.getBody(), "INR", smsRequest.getManualFallback(), activeCategories);
         if ("NON_TRANSACTION".equals(parsed.getTransactionType())) {
             throw new NonTransactionMessageException();
         }
+        parsed.setCategory(canonicalActiveCategoryName(parsed.getCategory(), activeCategories));
+        validateLedgerAmount(parsed.getAmount());
 
         ExpenseRequestDTO expenseRequest = ExpenseRequestDTO.builder()
-                .accountId(targetAccountId)
+                .accountId(resolveAccountId(owner, smsRequest.getAccountId()))
                 .categoryName(parsed.getCategory())
                 .amount(parsed.getAmount())
                 .transactionType(parsed.getTransactionType())
@@ -135,11 +128,14 @@ public class ExpenseService {
                 .rawInput("[" + smsRequest.getSender() + "] " + smsRequest.getBody())
                 .build();
 
-        return createExpense(userId, expenseRequest);
+        return createExpense(owner, expenseRequest);
     }
 
     private AiParseResponseDTO parseExpenseOrFallback(
-            String rawText, String currency, ManualExpenseFallbackDTO manualFallback) {
+            String rawText,
+            String currency,
+            ManualExpenseFallbackDTO manualFallback,
+            List<Category> activeCategories) {
         String normalizedCurrency = normalizeLedgerCurrency(currency);
         if (manualFallback != null) {
             return AiParseResponseDTO.builder()
@@ -154,7 +150,8 @@ public class ExpenseService {
         }
 
         try {
-            AiParseResponseDTO parsed = aiAgentClient.parseExpense(rawText, normalizedCurrency);
+            List<String> categoryNames = activeCategories.stream().map(Category::getName).toList();
+            AiParseResponseDTO parsed = aiAgentClient.parseExpense(rawText, normalizedCurrency, categoryNames);
             if (parsed == null) {
                 throw new IllegalStateException("AI response is missing transaction details");
             }
@@ -167,7 +164,8 @@ public class ExpenseService {
                     && (parsed.getAmount() == null || parsed.getAmount().signum() <= 0
                             || parsed.getAmount().scale() > 2 || parsed.getCategory() == null
                             || parsed.getCategory().isBlank() || parsed.getCategory().length() > 50
-                            || !isSupportedCategory(parsed.getCategory()))) {
+                            || activeCategories.stream().noneMatch(category ->
+                                    category.getName().equalsIgnoreCase(parsed.getCategory().trim())))) {
                 throw new IllegalStateException("AI response is missing valid transaction details");
             }
             return parsed;
@@ -204,7 +202,6 @@ public class ExpenseService {
         String owner = normalizeUserId(userId);
         Transaction transaction = requireTransactionForUpdate(owner, transactionId);
         validateLedgerAmount(request.getAmount());
-        normalizeSupportedCategoryName(request.getCategoryName());
         Long previousAccountId = transaction.getAccount().getId();
         Map<Long, Account> lockedAccounts = requireAccountsForUpdate(
                 owner, previousAccountId, request.getAccountId());
@@ -212,7 +209,7 @@ public class ExpenseService {
         Account targetAccount = lockedAccounts.get(request.getAccountId());
         validateAccountCurrency(previousAccount);
         validateAccountCurrency(targetAccount);
-        Category targetCategory = resolveCategory(owner, request.getCategoryName());
+        Category targetCategory = resolveExistingCategory(owner, request.getCategoryName());
         String targetType = normalizeTransactionType(request.getTransactionType());
 
         reverseBalanceEffect(previousAccount, transaction.getTransactionType(), transaction.getAmount());
@@ -274,6 +271,15 @@ public class ExpenseService {
                         "Transaction not found with ID: " + transactionId));
     }
 
+    private Long resolveAccountId(String userId, Long requestedAccountId) {
+        if (requestedAccountId != null) {
+            return requestedAccountId;
+        }
+        return accountRepository.findFirstByUserIdOrderByIdAsc(normalizeUserId(userId))
+                .map(Account::getId)
+                .orElseThrow(() -> new ResourceNotFoundException("No account found for user"));
+    }
+
     private Transaction requireTransactionForUpdate(String userId, Long transactionId) {
         return transactionRepository.findByIdAndAccountUserIdForUpdate(
                 transactionId, normalizeUserId(userId))
@@ -281,36 +287,46 @@ public class ExpenseService {
                         "Transaction not found with ID: " + transactionId));
     }
 
-    private Category resolveCategory(String userId, String categoryName) {
-        String normalizedName = normalizeSupportedCategoryName(categoryName);
-        String owner = normalizeUserId(userId);
-        return categoryRepository.findByUserIdAndNameIgnoreCase(owner, normalizedName)
-                .orElseGet(() -> categoryRepository.save(Category.builder()
-                        .userId(owner)
-                        .name(normalizedName)
-                        .monthlyBudgetLimit(new BigDecimal("5000.00"))
-                        .build()));
+    private Category resolveActiveCategory(String userId, String categoryName) {
+        Category category = resolveExistingCategory(userId, categoryName);
+        if (!category.isActive()) {
+            throw new IllegalArgumentException("Category is inactive: " + category.getName());
+        }
+        return category;
     }
 
-    private String normalizeSupportedCategoryName(String categoryName) {
+    private Category resolveExistingCategory(String userId, String categoryName) {
+        String normalizedName = normalizeCategoryName(categoryName);
+        return categoryRepository.findByUserIdAndNameIgnoreCase(normalizeUserId(userId), normalizedName)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown category name: " + normalizedName));
+    }
+
+    private String normalizeCategoryName(String categoryName) {
         if (categoryName == null || categoryName.isBlank()) {
             throw new IllegalArgumentException("Category name is required");
         }
-        String trimmedName = categoryName.trim();
-        for (String supportedCategory : SUPPORTED_CATEGORIES) {
-            if (supportedCategory.equalsIgnoreCase(trimmedName)) {
-                return supportedCategory;
-            }
+        String normalizedName = categoryName.trim();
+        if (normalizedName.length() > 50) {
+            throw new IllegalArgumentException("Category name must not exceed 50 characters");
         }
-        throw new IllegalArgumentException("Unsupported category name: " + trimmedName);
+        return normalizedName;
     }
 
-    private boolean isSupportedCategory(String categoryName) {
-        if (categoryName == null || categoryName.isBlank()) {
-            return false;
+    private List<Category> requireActiveCategories(String userId) {
+        List<Category> categories = categoryRepository.findAllByUserIdAndActiveTrueOrderByNameAsc(userId);
+        if (categories.isEmpty()) {
+            throw new IllegalArgumentException("At least one active category is required to record transactions");
         }
-        return SUPPORTED_CATEGORIES.stream()
-                .anyMatch(supported -> supported.equalsIgnoreCase(categoryName.trim()));
+        return categories;
+    }
+
+    private String canonicalActiveCategoryName(String categoryName, List<Category> activeCategories) {
+        String normalizedName = normalizeCategoryName(categoryName);
+        return activeCategories.stream()
+                .filter(category -> category.getName().equalsIgnoreCase(normalizedName))
+                .map(Category::getName)
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Category is not active: " + normalizedName));
     }
 
     private String normalizeLedgerCurrency(String currency) {
@@ -354,8 +370,8 @@ public class ExpenseService {
     }
 
     private String normalizeUserId(String userId) {
-        if (userId == null || userId.isBlank() || userId.length() > 50) {
-            throw new IllegalArgumentException("Authenticated user ID must contain between 1 and 50 characters");
+        if (userId == null || userId.isBlank() || userId.length() > 128) {
+            throw new IllegalArgumentException("Authenticated user ID must contain between 1 and 128 characters");
         }
         return userId.trim();
     }

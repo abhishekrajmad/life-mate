@@ -41,6 +41,15 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     );
 
     @Query("SELECT COALESCE(SUM(t.amount), 0) FROM Transaction t " +
+           "WHERE t.transactionType = 'EXPENSE' " +
+           "AND t.account.userId = :userId " +
+           "AND t.createdAt >= :startOfMonth")
+    BigDecimal sumMonthlyExpensesByUser(
+            @Param("userId") String userId,
+            @Param("startOfMonth") LocalDateTime startOfMonth
+    );
+
+    @Query("SELECT COALESCE(SUM(t.amount), 0) FROM Transaction t " +
            "WHERE t.category.id = :categoryId AND t.account.userId = :userId " +
            "AND t.transactionType = 'EXPENSE' " +
            "AND t.createdAt >= :start AND t.createdAt < :end AND t.id <= :transactionId")

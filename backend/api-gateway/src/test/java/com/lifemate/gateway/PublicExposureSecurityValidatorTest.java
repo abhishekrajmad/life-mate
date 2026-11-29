@@ -19,28 +19,34 @@ class PublicExposureSecurityValidatorTest {
     }
 
     @Test
-    void enabledAuthenticationRequiresTwoStrongDistinctTokens() {
+    void enabledAuthenticationRequiresFirebaseProjectAndStrongWebhookToken() {
         GatewaySecurityProperties security = new GatewaySecurityProperties();
         security.setEnabled(true);
-        security.setApiToken("api-token-with-at-least-32-characters");
+        security.setFirebaseProjectId("life-mate-auth");
         security.setWebhookToken("webhook-token-with-at-least-32-characters");
 
         assertThatCode(() -> new PublicExposureSecurityValidator(security, "0.0.0.0").validate())
                 .doesNotThrowAnyException();
 
-        security.setWebhookToken(security.getApiToken());
+        security.setFirebaseProjectId("");
         assertThatThrownBy(() -> new PublicExposureSecurityValidator(security, "0.0.0.0").validate())
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("must be different");
+                .hasMessageContaining("GATEWAY_FIREBASE_PROJECT_ID");
+
+        security.setFirebaseProjectId("life-mate-auth");
+        security.setWebhookToken("weak");
+        assertThatThrownBy(() -> new PublicExposureSecurityValidator(security, "0.0.0.0").validate())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("GATEWAY_WEBHOOK_TOKEN");
     }
 
     @Test
     void rejectsMissingCredentialIdentity() {
         GatewaySecurityProperties security = new GatewaySecurityProperties();
-        security.setApiUserId(" ");
+        security.setLocalUserId(" ");
 
         assertThatThrownBy(() -> new PublicExposureSecurityValidator(security, "127.0.0.1").validate())
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("GATEWAY_API_USER_ID");
+                .hasMessageContaining("GATEWAY_LOCAL_USER_ID");
     }
 }

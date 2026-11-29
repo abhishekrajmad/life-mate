@@ -82,8 +82,8 @@ public class AccountService {
     }
 
     private String normalizeUserId(String userId) {
-        if (userId == null || userId.isBlank() || userId.length() > 50) {
-            throw new IllegalArgumentException("Authenticated user ID must contain between 1 and 50 characters");
+        if (userId == null || userId.isBlank() || userId.length() > 128) {
+            throw new IllegalArgumentException("Authenticated user ID must contain between 1 and 128 characters");
         }
         return userId.trim();
     }

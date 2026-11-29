@@ -17,4 +17,5 @@ public class CategoryBudgetResponseDTO {
     private Long id;
     private String name;
     private BigDecimal monthlyBudgetLimit;
+    private boolean active;
 }

@@ -10,6 +10,7 @@ import java.util.Set;
 public class PublicExposureSecurityValidator {
 
     private static final int MINIMUM_TOKEN_LENGTH = 32;
+    private static final int MAX_USER_ID_LENGTH = 128;
     private static final Set<String> LOOPBACK_ADDRESSES = Set.of(
             "localhost", "127.0.0.1", "::1", "0:0:0:0:0:0:0:1");
 
@@ -25,18 +26,15 @@ public class PublicExposureSecurityValidator {
 
     @PostConstruct
     void validate() {
-        requireUserId("GATEWAY_API_USER_ID", security.getApiUserId());
+        requireUserId("GATEWAY_LOCAL_USER_ID", security.getLocalUserId());
         requireUserId("GATEWAY_WEBHOOK_USER_ID", security.getWebhookUserId());
         if (!isLoopback(serverAddress) && !security.isEnabled()) {
             throw new IllegalStateException(
                     "Gateway authentication must be enabled before binding to a non-loopback address");
         }
         if (security.isEnabled()) {
-            requireStrongToken("GATEWAY_API_TOKEN", security.getApiToken());
+            requireProjectId(security.getFirebaseProjectId());
             requireStrongToken("GATEWAY_WEBHOOK_TOKEN", security.getWebhookToken());
-            if (security.getApiToken().equals(security.getWebhookToken())) {
-                throw new IllegalStateException("API and webhook tokens must be different");
-            }
         }
     }
 
@@ -52,8 +50,15 @@ public class PublicExposureSecurityValidator {
     }
 
     private void requireUserId(String variableName, String userId) {
-        if (userId == null || userId.isBlank() || userId.length() > 50) {
-            throw new IllegalStateException(variableName + " must contain between 1 and 50 characters");
+        if (userId == null || userId.isBlank() || userId.length() > MAX_USER_ID_LENGTH) {
+            throw new IllegalStateException(
+                    variableName + " must contain between 1 and " + MAX_USER_ID_LENGTH + " characters");
+        }
+    }
+
+    private void requireProjectId(String projectId) {
+        if (projectId == null || projectId.isBlank()) {
+            throw new IllegalStateException("GATEWAY_FIREBASE_PROJECT_ID must be configured");
         }
     }
 }

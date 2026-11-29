@@ -9,27 +9,24 @@ import {
   CheckCircle2,
   RefreshCw,
   TrendingUp,
+  LogOut,
+  Settings as SettingsIcon,
 } from 'lucide-react';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
-const DEFAULT_CATEGORIES = [
-  'Food & Dining',
-  'Groceries',
-  'Transport',
-  'Utilities & Bills',
-  'Shopping',
-  'Entertainment',
-  'Health & Fitness',
-  'Other',
-];
+import { apiFetch } from './api';
+import { useAuth } from './authContext';
+import { auth } from './firebase';
+import PlanningSettings from './PlanningSettings';
+import { signOut } from 'firebase/auth';
 
 const getDashboardSummary = async () => {
-  const res = await fetch(`${API_BASE}/dashboard/summary`);
+  const res = await apiFetch('/dashboard/summary');
   if (!res.ok) throw new Error('Failed to load dashboard summary');
   return res.json();
 };
 
 export default function App() {
+  const { user } = useAuth();
   const [summary, setSummary] = useState(null);
   const [summaryError, setSummaryError] = useState(null);
   const [rawText, setRawText] = useState('');
@@ -40,10 +37,15 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState(null);
-  const manualCategoryOptions = [...new Set([
-    ...DEFAULT_CATEGORIES,
-    ...(summary?.categoryBudgets ?? []).map((category) => category.categoryName),
-  ])];
+  const [showSettings, setShowSettings] = useState(false);
+  const manualCategoryOptions = (summary?.categoryBudgets ?? []).map((category) => category.categoryName);
+  const calculatedAvailableBalance = summary?.monthlyIncome == null
+    ? null
+    : summary.monthlyIncome - summary.totalMonthlySpent;
+  const availableBalance = summary?.availableBalance ?? calculatedAvailableBalance;
+  const selectedManualCategory = manualCategoryOptions.includes(manualCategory)
+    ? manualCategory
+    : manualCategoryOptions[0] ?? '';
 
   useEffect(() => {
     let isCurrent = true;
@@ -80,13 +82,13 @@ export default function App() {
 
   const handleQuickAdd = async (e) => {
     e.preventDefault();
-    if (!rawText.trim() || submitting) return;
+    if (!rawText.trim() || submitting || (manualFallback && !selectedManualCategory)) return;
 
     setSubmitting(true);
     setToast(null);
 
     try {
-      const res = await fetch(`${API_BASE}/expenses/parse`, {
+      const res = await apiFetch('/expenses/parse', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -94,7 +96,7 @@ export default function App() {
           ...(manualFallback && {
             manualFallback: {
               amount: manualAmount,
-              categoryName: manualCategory,
+              categoryName: selectedManualCategory,
               merchant: manualMerchant,
             },
           }),
@@ -147,6 +149,14 @@ export default function App() {
     });
   };
 
+  const handleSignOut = async () => {
+    try {
+      await signOut(auth);
+    } catch {
+      setToast({ type: 'error', message: 'Could not sign out. Please try again.' });
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       {/* Top Navbar */}
@@ -169,10 +179,36 @@ export default function App() {
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             {loading ? (summary ? 'Refreshing...' : 'Loading...') : 'Refresh'}
           </button>
+          <div className="flex items-center gap-2">
+            <span className="hidden text-xs text-slate-400 sm:inline">{user.email}</span>
+            <button
+              type="button"
+              onClick={() => setShowSettings((visible) => !visible)}
+              aria-label={showSettings ? 'Close planning settings' : 'Open planning settings'}
+              className="rounded-lg bg-slate-800 p-2 text-slate-300 transition hover:bg-slate-700"
+            >
+              <SettingsIcon className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              aria-label="Sign out"
+              className="rounded-lg bg-slate-800 p-2 text-slate-300 transition hover:bg-slate-700"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </header>
 
       <main className="max-w-6xl mx-auto px-6 py-8 space-y-8">
+        {showSettings && (
+          <PlanningSettings
+            onClose={() => setShowSettings(false)}
+            onSaved={refreshSummary}
+          />
+        )}
+
         {/* AI Natural Language Quick Entry */}
         <section className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
           <div className="flex items-center gap-2 mb-3">
@@ -192,7 +228,7 @@ export default function App() {
               />
               <button
                 type="submit"
-                disabled={submitting || !rawText.trim()}
+                disabled={submitting || !rawText.trim() || (manualFallback && !selectedManualCategory)}
                 className="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 {submitting ? (
@@ -227,8 +263,9 @@ export default function App() {
                   Category
                   <select
                     required
-                    value={manualCategory}
+                    value={selectedManualCategory}
                     onChange={(event) => setManualCategory(event.target.value)}
+                    disabled={manualCategoryOptions.length === 0}
                     className="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100"
                   >
                     {manualCategoryOptions.map((category) => (
@@ -339,36 +376,36 @@ export default function App() {
             <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
                 <p className="text-xs uppercase tracking-wider text-slate-400">
-                  Available Balance
-                </p>
-                <p className="text-3xl font-bold text-white mt-2">
-                  {formatINR(summary.totalBalance)}
-                </p>
-                <p className="text-xs text-slate-500 mt-1">Primary Savings Account</p>
-              </div>
-
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-                <p className="text-xs uppercase tracking-wider text-slate-400">
-                  Month-to-Date Spend
-                </p>
-                <p className="text-3xl font-bold text-rose-400 mt-2">
-                  {formatINR(summary.totalMonthlySpent)}
-                </p>
-                <p className="text-xs text-slate-500 mt-1">
-                  Across {summary.categoryBudgets.length} categories
-                </p>
-              </div>
-
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-                <p className="text-xs uppercase tracking-wider text-slate-400">
-                  Total Monthly Budget
+                  Monthly Budget
                 </p>
                 <p className="text-3xl font-bold text-emerald-400 mt-2">
-                  {formatINR(summary.totalMonthlyBudget)}
+                  {summary.monthlyIncome == null ? 'Not set' : formatINR(summary.monthlyIncome)}
                 </p>
                 <p className="text-xs text-slate-500 mt-1">
                   {summary.categoryBudgets.filter((c) => c.exceeded).length} category alert(s)
                 </p>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+                <p className="text-xs uppercase tracking-wider text-slate-400">
+                  Available Balance
+                </p>
+                <p className={`text-3xl font-bold mt-2 ${
+                  availableBalance < 0 ? 'text-rose-400' : 'text-white'
+                }`}>
+                  {availableBalance == null ? 'Not set' : formatINR(availableBalance)}
+                </p>
+                <p className="text-xs text-slate-500 mt-1">Monthly budget remaining</p>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+                <p className="text-xs uppercase tracking-wider text-slate-400">
+                  Overall Spendings
+                </p>
+                <p className="text-3xl font-bold text-rose-400 mt-2">
+                  {formatINR(summary.totalMonthlySpent)}
+                </p>
+                <p className="text-xs text-slate-500 mt-1">Month to date</p>
               </div>
             </section>
 

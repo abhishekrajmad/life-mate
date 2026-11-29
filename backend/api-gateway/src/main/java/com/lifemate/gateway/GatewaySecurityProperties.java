@@ -6,9 +6,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class GatewaySecurityProperties {
 
     private boolean enabled;
-    private String apiToken = "";
+    private String firebaseProjectId = "";
     private String webhookToken = "";
-    private String apiUserId = "usr_abhishek";
+    private String localUserId = "usr_abhishek";
     private String webhookUserId = "usr_abhishek";
 
     public boolean isEnabled() {
@@ -19,12 +19,12 @@ public class GatewaySecurityProperties {
         this.enabled = enabled;
     }
 
-    public String getApiToken() {
-        return apiToken;
+    public String getFirebaseProjectId() {
+        return firebaseProjectId;
     }
 
-    public void setApiToken(String apiToken) {
-        this.apiToken = apiToken;
+    public void setFirebaseProjectId(String firebaseProjectId) {
+        this.firebaseProjectId = firebaseProjectId;
     }
 
     public String getWebhookToken() {
@@ -35,12 +35,12 @@ public class GatewaySecurityProperties {
         this.webhookToken = webhookToken;
     }
 
-    public String getApiUserId() {
-        return apiUserId;
+    public String getLocalUserId() {
+        return localUserId;
     }
 
-    public void setApiUserId(String apiUserId) {
-        this.apiUserId = apiUserId;
+    public void setLocalUserId(String localUserId) {
+        this.localUserId = localUserId;
     }
 
     public String getWebhookUserId() {
