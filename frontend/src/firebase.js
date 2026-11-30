@@ -1,11 +1,12 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 
+const runtimeFirebaseConfig = window.__LIFEMATE_FIREBASE_CONFIG__ || {};
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  apiKey: runtimeFirebaseConfig.apiKey || import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: runtimeFirebaseConfig.authDomain || import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: runtimeFirebaseConfig.projectId || import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  appId: runtimeFirebaseConfig.appId || import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
 export const firebaseConfigured = Object.values(firebaseConfig).every(

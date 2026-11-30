@@ -11,6 +11,9 @@ RUN npm run build
 FROM nginx:1.27-alpine
 
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
+COPY frontend/runtime-config.js.template /etc/nginx/templates/runtime-config.js.template
 COPY --from=build /app/dist /usr/share/nginx/html
+
+ENV NGINX_ENVSUBST_OUTPUT_DIR=/usr/share/nginx/html
 
 EXPOSE 80
