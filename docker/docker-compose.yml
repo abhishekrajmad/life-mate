@@ -109,7 +109,6 @@ services:
       RABBITMQ_USER: ${RABBITMQ_USER:-lifemate}
       RABBITMQ_PASS: ${RABBITMQ_PASS:-lifemate-local}
       AI_AGENT_URL: http://ai-agent-service:8000
-      GATEWAY_ALLOWED_ORIGINS: ${GATEWAY_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
     depends_on:
       postgres:
         condition: service_healthy
